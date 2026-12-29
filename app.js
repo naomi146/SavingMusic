@@ -20,6 +20,7 @@ const I = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7M17 14v7M13.5 17.5h7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h9M16 15l4 2.5-4 2.5z"/></svg>',
+  img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   dn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
@@ -75,11 +76,18 @@ const S = {
 };
 const audio = $('audio');
 const covers = new Map();
-const coverUrl = t => {
+const coverUrl = (t, key = t?.id) => {
   if (!t?.cover) return null;
-  if (!covers.has(t.id)) { try { covers.set(t.id, URL.createObjectURL(t.cover)); } catch (e) { return null; } }
-  return covers.get(t.id);
+  if (!covers.has(key)) { try { covers.set(key, URL.createObjectURL(t.cover)); } catch (e) { return null; } }
+  return covers.get(key);
 };
+const dropCover = key => { if (covers.has(key)) { URL.revokeObjectURL(covers.get(key)); covers.delete(key); } artCache.delete(key); };
+// A playlist shows its own cover, or else the first song in it that has one.
+function listArt(p) {
+  if (p.cover) { const u = coverUrl(p, 'pl:' + p.id); if (u) return `<img src="${u}" alt="" loading="lazy">`; }
+  const first = p.ids.map(id => S.byId.get(id)).find(t => t?.cover);
+  return first ? artHtml(first) : I.list;
+}
 const artHtml = t => { const u = coverUrl(t); return u ? `<img src="${u}" alt="" loading="lazy">` : I.note; };
 
 let toastT;
@@ -193,6 +201,7 @@ function render() {
   if (S.tab === 'songs') v.innerHTML = renderSongs();
   else if (S.listId && S.lists.some(p => p.id === S.listId)) v.innerHTML = renderList();
   else { S.listId = null; v.innerHTML = renderLists(); }
+  if (S.tab === 'songs') showStorage();
   hot?.snapshot?.(() => ({ tab: S.tab, listId: S.listId, q: S.q }));
 }
 function renderSongs() {
@@ -215,8 +224,7 @@ function songListHtml() {
 }
 function renderLists() {
   const rows = S.lists.map(p => {
-    const first = p.ids.map(id => S.byId.get(id)).find(t => t?.cover);
-    return `<div class="row"><button class="hit" data-open="${esc(p.id)}"><span class="art">${first ? artHtml(first) : I.list}</span>
+    return `<div class="row"><button class="hit" data-open="${esc(p.id)}"><span class="art">${listArt(p)}</span>
       <span class="meta"><span class="t">${esc(p.name)}</span><span class="s">${p.ids.filter(id => S.byId.has(id)).length} 首</span></span></button></div>`;
   }).join('');
   return `<div class="btns"><button class="pill" data-act="newlist">${I.plus}新增播放清單</button></div>
@@ -226,11 +234,10 @@ function renderList() {
   const p = S.lists.find(x => x.id === S.listId);
   const tracks = p.ids.map(id => S.byId.get(id)).filter(Boolean);
   S.view = tracks.map(t => t.id);
-  const first = tracks.find(t => t.cover);
   const total = tracks.reduce((s, t) => s + (t.duration || 0), 0);
   const edit = S.editList;
   return `<button class="back" data-act="lists">${I.back}播放清單</button>
-    <div class="plhead"><span class="art">${first ? artHtml(first) : I.list}</span><div><h2>${esc(p.name)}</h2>
+    <div class="plhead"><span class="art">${listArt(p)}</span><div><h2>${esc(p.name)}</h2>
     <div class="s">${tracks.length} 首${total ? ' · ' + fmt(total) : ''}</div></div></div>
     <div class="btns">${tracks.length ? `<button class="pill" data-act="playall">${I.play}播放</button><button class="pill soft" data-act="shuffleall">${I.shuf}隨機</button>` : ''}
     <button class="pill soft" data-act="addto">${I.plus}加歌</button><button class="pill soft" data-act="editlist">${edit ? '完成' : '編輯'}</button>
@@ -242,12 +249,15 @@ function renderList() {
       : songRow(t, i)).join('') || '<p class="count">這個清單還沒有歌。按「加歌」挑歌進來。</p>'}`;
 }
 async function showStorage() {
-  const el = $('storage'); if (!el || !navigator.storage?.estimate) return;
+  const el = $('storage'); if (!el) return;
+  if (!navigator.storage?.estimate) { el.textContent = `${S.tracks.length} 首歌存在這支手機的瀏覽器裡。`; return; }
   try {
     const { usage, quota } = await navigator.storage.estimate();
     const persisted = await navigator.storage.persisted?.();
-    const mb = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
-    el.textContent = `音樂存在這支手機的瀏覽器裡，目前用了 ${mb(usage)}${quota ? `，最多大約 ${mb(quota)}` : ''}。${persisted ? '' : 'iPhone 可能會清掉很久沒打開的網頁資料，原始檔請留在「檔案」app 備份。'}`;
+    const mine = S.tracks.reduce((n, t) => n + (t.size || 0) + (t.cover?.size || 0), 0);
+    const used = Math.max(usage || 0, mine);
+    const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+    el.textContent = `${S.tracks.length} 首歌存在這支手機的瀏覽器裡，大約用了 ${mb(used)}${quota ? `，最多可以放大約 ${mb(quota)}` : ''}。${persisted ? '' : 'iPhone 可能會清掉很久沒打開的網頁資料，原始檔請留在「檔案」app 備份。'}`;
   } catch (e) { /* ignore */ }
 }
 
@@ -343,6 +353,8 @@ function trackSheet(id) {
     <button class="opt" data-act="playnext">${I.queue}下一首播放</button>
     <button class="opt" data-act="pickList">${I.list}加入播放清單</button>
     <button class="opt" data-act="rename">${I.pen}修改歌名和歌手</button>
+    <button class="opt" data-act="setCover">${I.img}${t.cover ? '更換封面' : '加上封面'}</button>
+    ${t.cover ? `<button class="opt" data-act="rmCover">${I.minus}移除封面</button>` : ''}
     ${inList ? `<button class="opt" data-act="rmFromList">${I.minus}從這個清單移除</button>` : ''}
     <button class="opt danger" data-act="askDelete">${I.trash}從手機刪除</button>`);
 }
@@ -554,6 +566,20 @@ audio.addEventListener('error', () => {
 /* ---------------- controls ---------------- */
 function setFull(open) { const f = $('full'); f.classList.toggle('open', open); f.inert = !open; }
 $('importBtn').onclick = () => $('file').click();
+$('imgFile').onchange = async e => {
+  const f = e.target.files?.[0], target = S.coverFor; e.target.value = ''; S.coverFor = null;
+  if (!f || !target) return;
+  const c = await shrinkCover({ data: new Uint8Array(await f.arrayBuffer()), mime: f.type || 'image/jpeg' });
+  if (target.kind === 'track') {
+    const t = S.byId.get(target.id); if (!t) return;
+    t.cover = c.blob; t.tint = c.tint; dropCover(t.id); await DB.put('tracks', t);
+    if (t.id === curId()) updateNow();
+  } else {
+    const p = S.lists.find(x => x.id === target.id); if (!p) return;
+    p.cover = c.blob; dropCover('pl:' + p.id); await saveList(p);
+  }
+  closeSheet(); render(); showStorage(); toast('封面換好了。');
+};
 $('themeBtn').onclick = themeSheet;
 $('file').onchange = e => { const f = e.target.files; if (f?.length) importFiles(f).finally(() => { e.target.value = ''; }); };
 $('tabSongs').onclick = () => { S.tab = 'songs'; render(); showStorage(); };
@@ -661,8 +687,21 @@ document.addEventListener('click', async e => {
     }
     case 'listmenu': {
       const p = S.lists.find(x => x.id === S.listId);
-      openSheet(`<h3>${esc(p.name)}</h3><button class="opt" data-act="renameList">${I.pen}改名字</button><button class="opt danger" data-act="askDelList">${I.trash}刪除這個清單</button>`);
+      openSheet(`<h3>${esc(p.name)}</h3><button class="opt" data-act="renameList">${I.pen}改名字</button>
+        <button class="opt" data-act="setListCover">${I.img}${p.cover ? '更換封面' : '加上封面'}</button>
+        ${p.cover ? `<button class="opt" data-act="rmListCover">${I.minus}移除封面</button>` : ''}
+        <button class="opt danger" data-act="askDelList">${I.trash}刪除這個清單</button>`);
       break;
+    }
+    case 'setCover': if (t) { S.coverFor = { kind: 'track', id: t.id }; $('imgFile').click(); } break;
+    case 'setListCover': S.coverFor = { kind: 'list', id: S.listId }; $('imgFile').click(); break;
+    case 'rmCover':
+      if (t) { t.cover = null; t.tint = null; dropCover(t.id); await DB.put('tracks', t); closeSheet(); render(); if (t.id === curId()) updateNow(); }
+      break;
+    case 'rmListCover': {
+      const p = S.lists.find(x => x.id === S.listId);
+      if (p) { p.cover = null; dropCover('pl:' + p.id); await saveList(p); }
+      closeSheet(); render(); break;
     }
     case 'renameList': nameSheet('播放清單名稱', S.lists.find(x => x.id === S.listId).name, 'saveListName'); break;
     case 'saveListName': {
@@ -718,7 +757,7 @@ document.addEventListener('click', async e => {
       }
       await DB.del('audio', id); await DB.del('tracks', id);
       S.tracks = S.tracks.filter(x => x.id !== id); S.byId.delete(id);
-      if (covers.has(id)) { URL.revokeObjectURL(covers.get(id)); covers.delete(id); }
+      dropCover(id);
       for (const p of S.lists) if (p.ids.includes(id)) { p.ids = p.ids.filter(x => x !== id); await saveList(p); }
       closeSheet(); render(); showStorage(); toast('已刪除。'); break;
     }
