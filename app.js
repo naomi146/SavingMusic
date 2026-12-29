@@ -20,6 +20,7 @@ const I = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7M17 14v7M13.5 17.5h7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h9M16 15l4 2.5-4 2.5z"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
@@ -190,6 +191,10 @@ function visibleSongs() {
 const curId = () => S.queue[S.qi];
 function songRow(t, i, extra = '') {
   const sub = [t.artist || '未知歌手', t.duration ? fmt(t.duration) : ''].filter(Boolean).join(' · ');
+  if (S.sel && S.tab === 'songs') {
+    const on = S.sel.has(t.id);
+    return `<div class="row selrow${on ? ' on' : ''}"><button class="hit" data-sel="${esc(t.id)}" aria-pressed="${on}"><span class="chk">${I.check}</span><span class="art">${artHtml(t)}</span><span class="meta"><span class="t">${esc(t.title)}</span><span class="s">${esc(sub)}</span></span></button></div>`;
+  }
   return `<div class="row${t.id === curId() ? ' now' : ''}">
     <button class="hit" data-play="${i}"><span class="art">${artHtml(t)}</span><span class="meta"><span class="t">${esc(t.title)}</span><span class="s">${esc(sub)}</span></span></button>
     ${extra}<button class="icon" data-more="${esc(t.id)}" aria-label="更多選項">${I.more}</button></div>`;
@@ -202,7 +207,25 @@ function render() {
   else if (S.listId && S.lists.some(p => p.id === S.listId)) v.innerHTML = renderList();
   else { S.listId = null; v.innerHTML = renderLists(); }
   if (S.tab === 'songs') showStorage();
+  if (S.tab !== 'songs') S.sel = null;
+  document.body.classList.toggle('selecting', !!S.sel);
+  $('selbar').hidden = !S.sel;
+  if (S.sel) updateSel();
   hot?.snapshot?.(() => ({ tab: S.tab, listId: S.listId, q: S.q }));
+}
+// Slide the view in like an iPhone screen: from the right when going in, from the left when going back.
+function slide(dir) {
+  if (reduced()) return;
+  const v = $('view');
+  v.classList.remove('pin', 'pback'); void v.offsetWidth;
+  v.classList.add(dir === 'back' ? 'pback' : 'pin');
+}
+$('view').addEventListener('animationend', () => $('view').classList.remove('pin', 'pback'));
+function updateSel() {
+  const n = S.sel.size, all = S.view?.length && S.view.every(id => S.sel.has(id));
+  if ($('selCount')) $('selCount').textContent = n ? `已選 ${n} 首` : '點歌曲來選取';
+  if ($('selAll')) $('selAll').textContent = all ? '全部取消' : '全選';
+  $('selbar').querySelectorAll('button').forEach(b => { b.disabled = !n; });
 }
 function renderSongs() {
   if (!S.tracks.length) return `<div class="empty">${I.disc}
@@ -212,7 +235,9 @@ function renderSongs() {
   const opt = (v, l) => `<option value="${v}"${S.sort === v ? ' selected' : ''}>${l}</option>`;
   return `<div class="tools"><input class="search" id="search" type="search" placeholder="搜尋歌名、歌手、專輯" value="${esc(S.q)}" autocomplete="off">
     <select id="sort" aria-label="排序">${opt('added', '最近加入')}${opt('title', '歌名')}${opt('artist', '歌手')}</select></div>
-    <div class="btns"><button class="pill" data-act="playall">${I.play}播放</button><button class="pill soft" data-act="shuffleall">${I.shuf}隨機播放</button></div>
+    ${S.sel
+      ? `<div class="btns selhead"><span class="selcount" id="selCount"></span><button class="pill soft" data-act="selall" id="selAll">全選</button><button class="pill" data-act="seldone">完成</button></div>`
+      : `<div class="btns"><button class="pill" data-act="playall">${I.play}播放</button><button class="pill soft" data-act="shuffleall">${I.shuf}隨機播放</button><button class="pill soft" data-act="select">${I.check}選取</button></div>`}
     <div id="songList">${songListHtml()}</div>
     <p class="foot" id="storage">音樂存在這支手機的瀏覽器裡。</p>`;
 }
@@ -347,7 +372,7 @@ $('sheetBack').addEventListener('click', closeSheet);
 }
 function trackSheet(id) {
   const t = S.byId.get(id); if (!t) return;
-  S.sheetTrack = id;
+  S.sheetTrack = id; S.sheetIds = null;
   const inList = S.tab === 'lists' && S.lists.find(p => p.id === S.listId)?.ids.includes(id);
   openSheet(`<h3>${esc(t.title)}</h3><p>${esc([t.artist, t.album].filter(Boolean).join(' · ') || t.file)}</p>
     <button class="opt" data-act="playnext">${I.queue}下一首播放</button>
@@ -583,7 +608,13 @@ $('imgFile').onchange = async e => {
 $('themeBtn').onclick = themeSheet;
 $('file').onchange = e => { const f = e.target.files; if (f?.length) importFiles(f).finally(() => { e.target.value = ''; }); };
 $('tabSongs').onclick = () => { S.tab = 'songs'; render(); showStorage(); };
-$('tabLists').onclick = () => { S.tab = 'lists'; S.editList = false; render(); };
+$('tabLists').onclick = () => { S.tab = 'lists'; S.editList = false; S.sel = null; render(); };
+function goBack() { S.listId = null; S.editList = false; render(); slide('back'); }
+{ // swipe right from the left edge to go back from a playlist
+  let x0 = null, y0 = 0;
+  $('view').addEventListener('touchstart', e => { const t = e.touches[0]; x0 = S.tab === 'lists' && S.listId && t.clientX < 30 ? t.clientX : null; y0 = t.clientY; }, { passive: true });
+  $('view').addEventListener('touchend', e => { const t = e.changedTouches[0]; if (x0 != null && t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 60) goBack(); x0 = null; });
+}
 $('miniOpen').onclick = () => { setFull(true); };
 $('fullClose').innerHTML = I.down; $('fullMore').innerHTML = I.more;
 $('fullClose').onclick = () => setFull(false);
@@ -643,7 +674,13 @@ document.addEventListener('click', async e => {
   if (d.more) { trackSheet(d.more); return; }
   if (d.tk) { S.theme = d.tk; LS.set('theme', S.theme); applyTheme(); themeSheet(); return; }
   if (d.mode) { S.mode = d.mode; LS.set('mode', S.mode); applyTheme(); themeSheet(); return; }
-  if (d.open) { S.listId = d.open; S.editList = false; render(); return; }
+  if (d.open) { S.listId = d.open; S.editList = false; render(); window.scrollTo(0, 0); slide('in'); return; }
+  if (d.sel) {
+    S.sel.has(d.sel) ? S.sel.delete(d.sel) : S.sel.add(d.sel);
+    const on = S.sel.has(d.sel);
+    b.closest('.row').classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    updateSel(); return;
+  }
   if (d.mv) {
     const [i, dir] = d.mv.split(':').map(Number), p = S.lists.find(x => x.id === S.listId);
     const ids = p.ids.filter(id => S.byId.has(id)); const j = i + dir;
@@ -655,8 +692,14 @@ document.addEventListener('click', async e => {
     const ids = p.ids.filter(id => S.byId.has(id)); ids.splice(+d.rm, 1); p.ids = ids; await saveList(p); render(); return;
   }
   if (d.pl) { // add sheet track to playlist
-    const p = S.lists.find(x => x.id === d.pl), id = S.sheetTrack;
-    if (p && id) { if (!p.ids.includes(id)) { p.ids.push(id); await saveList(p); } closeSheet(); toast(`已加入「${p.name}」`); render(); }
+    const p = S.lists.find(x => x.id === d.pl), ids = S.sheetIds || (S.sheetTrack ? [S.sheetTrack] : []);
+    if (p && ids.length) {
+      ids.forEach(id => { if (!p.ids.includes(id)) p.ids.push(id); });
+      await saveList(p); closeSheet();
+      toast(ids.length > 1 ? `已把 ${ids.length} 首加入「${p.name}」` : `已加入「${p.name}」`);
+      if (S.sheetIds) S.sel = null;
+      S.sheetIds = null; render();
+    }
     return;
   }
   if (d.pick) { // toggle a song in the "add songs" picker
@@ -675,14 +718,42 @@ document.addEventListener('click', async e => {
     case 'close': closeSheet(); break;
     case 'playall': startQueue(S.view, S.shuffle ? null : 0, S.tab === 'songs' ? '所有歌曲' : S.lists.find(p => p.id === S.listId)?.name); break;
     case 'shuffleall': startQueue(S.view, null, S.tab === 'songs' ? '所有歌曲' : S.lists.find(p => p.id === S.listId)?.name, true); break;
-    case 'lists': S.listId = null; S.editList = false; render(); break;
+    case 'lists': goBack(); break;
+    case 'select': S.sel = new Set(); render(); break;
+    case 'seldone': S.sel = null; render(); break;
+    case 'selall': {
+      const all = S.view.every(id => S.sel.has(id));
+      S.view.forEach(id => all ? S.sel.delete(id) : S.sel.add(id));
+      $('songList').innerHTML = songListHtml(); updateSel(); break;
+    }
+    case 'bplay': if (S.sel?.size) { const ids = S.view.filter(id => S.sel.has(id)); S.sel = null; render(); startQueue(ids, S.shuffle ? null : 0, '選取的歌'); } break;
+    case 'bnext': if (S.sel?.size) {
+      const ids = S.view.filter(id => S.sel.has(id));
+      if (S.qi < 0) startQueue(ids, 0, '選取的歌');
+      else { [...ids].reverse().forEach(id => playNext(id)); toast(`${ids.length} 首會接在這首後面播放。`); }
+      S.sel = null; render();
+    } break;
+    case 'blist': if (S.sel?.size) {
+      S.sheetIds = S.view.filter(id => S.sel.has(id)); S.sheetTrack = null;
+      openSheet(`<h3>把 ${S.sheetIds.length} 首加入播放清單</h3><button class="opt" data-act="newlist2">${I.plus}新增播放清單</button>${S.lists.map(p => `<button class="opt" data-pl="${esc(p.id)}">${I.list}${esc(p.name)}</button>`).join('')}`);
+    } break;
+    case 'bdel': if (S.sel?.size)
+      openSheet(`<h3>從手機刪除 ${S.sel.size} 首歌？</h3><p>會從這個 app 和所有播放清單移除。「檔案」app 裡的原始檔不受影響。</p><div class="btns"><button class="pill soft" data-act="close">取消</button><button class="pill" data-act="bdelok">刪除</button></div>`);
+      break;
+    case 'bdelok': {
+      const ids = [...S.sel]; S.sel = null;
+      await removeTracks(ids);
+      closeSheet(); render(); toast(`已刪除 ${ids.length} 首。`); break;
+    }
     case 'editlist': S.editList = !S.editList; render(); break;
-    case 'newlist': S.sheetTrack = null; nameSheet('新增播放清單', '', 'createList', '建立'); break;
+    case 'newlist': S.sheetTrack = null; S.sheetIds = null; nameSheet('新增播放清單', '', 'createList', '建立'); break;
     case 'createList': {
       const name = $('nameIn').value.trim() || '新的播放清單';
-      const p = { id: uid(), name, ids: S.sheetTrack ? [S.sheetTrack] : [], created: Date.now() };
+      const ids = S.sheetIds || (S.sheetTrack ? [S.sheetTrack] : []);
+      const p = { id: uid(), name, ids: ids.slice(), created: Date.now() };
       await saveList(p); S.lists.push(p); closeSheet();
-      if (S.sheetTrack) toast(`已加入「${name}」`); else { S.tab = 'lists'; S.listId = p.id; }
+      if (ids.length) toast(`已把 ${ids.length} 首加入「${name}」`); else { S.tab = 'lists'; S.listId = p.id; }
+      if (S.sheetIds) { S.sel = null; S.sheetIds = null; }
       render(); break;
     }
     case 'listmenu': {
@@ -746,23 +817,25 @@ document.addEventListener('click', async e => {
       break;
     case 'delTrack': {
       if (!t) break;
-      const id = t.id;
-      if (curId() === id) {
-        const wasPlaying = !audio.paused;
-        S.queue.splice(S.qi, 1); S.order = S.order.filter(x => x !== id);
-        if (S.queue.length) { if (S.qi >= S.queue.length) S.qi = 0; load(wasPlaying); } else stopAll();
-      } else {
-        const at = S.queue.indexOf(id); if (at >= 0) { S.queue.splice(at, 1); if (at < S.qi) S.qi--; }
-        S.order = S.order.filter(x => x !== id); saveState();
-      }
-      await DB.del('audio', id); await DB.del('tracks', id);
-      S.tracks = S.tracks.filter(x => x.id !== id); S.byId.delete(id);
-      dropCover(id);
-      for (const p of S.lists) if (p.ids.includes(id)) { p.ids = p.ids.filter(x => x !== id); await saveList(p); }
-      closeSheet(); render(); showStorage(); toast('已刪除。'); break;
+      await removeTracks([t.id]);
+      closeSheet(); render(); toast('已刪除。'); break;
     }
   }
 });
+// Delete songs from the phone and from every playlist, keeping the play queue sensible.
+async function removeTracks(ids) {
+  const gone = new Set(ids), cur = curId(), wasCur = gone.has(cur), wasPlaying = !audio.paused;
+  const before = S.queue.slice(0, Math.max(0, S.qi)).filter(id => !gone.has(id)).length;
+  S.queue = S.queue.filter(id => !gone.has(id)); S.order = S.order.filter(id => !gone.has(id));
+  S.qi = wasCur ? Math.min(before, S.queue.length - 1) : S.queue.indexOf(cur);
+  for (const id of ids) {
+    await DB.del('audio', id); await DB.del('tracks', id);
+    S.byId.delete(id); dropCover(id);
+  }
+  S.tracks = S.tracks.filter(x => !gone.has(x.id));
+  for (const p of S.lists) if (p.ids.some(id => gone.has(id))) { p.ids = p.ids.filter(id => !gone.has(id)); await saveList(p); }
+  if (wasCur) { if (S.queue.length) load(wasPlaying); else stopAll(); } else saveState();
+}
 
 /* ---------------- start ---------------- */
 async function start(saved) {

@@ -102,6 +102,25 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .ctrl .mode.on{color:#fff;background:#ffffff26}
 .note{font-size:13px;color:#ffffffa0;text-align:center;min-height:1.6em}
 
+/* screen change */
+@keyframes pin{from{transform:translateX(100%)}to{transform:none}}
+@keyframes pback{from{transform:translateX(-28%);opacity:.3}to{transform:none;opacity:1}}
+#view.pin{animation:pin .34s cubic-bezier(.32,.72,0,1)}
+#view.pback{animation:pback .3s cubic-bezier(.32,.72,0,1)}
+/* batch select */
+.selhead{align-items:center}
+.selcount{flex:1;font-weight:600}
+.chk{width:26px;height:26px;border-radius:50%;flex:none;border:2px solid var(--line);display:grid;place-items:center;color:transparent;transition:background .15s,border-color .15s}
+.chk svg{width:16px;height:16px}
+.selrow.on .chk{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.selrow.on{background:color-mix(in srgb,var(--acc) 8%,transparent)}
+body.selecting .mini{display:none}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--line)}
+.selbar .in{max-width:680px;margin:0 auto;display:flex;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+.selbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:56px;justify-content:center;font-size:13px;font-weight:600;color:var(--ink);border-radius:12px}
+.selbar button svg{width:22px;height:22px}
+.selbar button.danger{color:var(--acc)}
+.selbar button:disabled{opacity:.35}
 /* sheets */
 .sheetwrap{position:fixed;inset:0;z-index:30}
 .backdrop{position:absolute;inset:0;background:#0008;opacity:0;transition:opacity .3s ease}
@@ -128,7 +147,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 [hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){.full,.sheet,.backdrop{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.full,.sheet,.backdrop,.chk{transition:none!important}#view{animation:none!important}}
 </style>
 </head>
 <body>
@@ -181,6 +200,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
   </div>
 </section>
 
+<div class="selbar" id="selbar" hidden><div class="in">
+  <button data-act="bplay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>播放</button>
+  <button data-act="bnext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h9M16 15l4 2.5-4 2.5z"/></svg>接著播</button>
+  <button data-act="blist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7M17 14v7M13.5 17.5h7"/></svg>加入清單</button>
+  <button data-act="bdel" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>刪除</button>
+</div></div>
 <div class="sheetwrap" id="sheet" hidden><div class="backdrop" id="sheetBack"></div><div class="sheet" id="sheetBody" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="auto" playsinline></audio>
