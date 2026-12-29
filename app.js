@@ -25,7 +25,7 @@ const I = {
   dn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
   pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>',
   minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
-  disc: '<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="#140608"/><g fill="none" stroke="#ffffff14" stroke-width="2"><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="58"/><circle cx="100" cy="100" r="46"/></g><path d="M100 18a82 82 0 0 1 71 41" stroke="#ffffff30" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="100" cy="100" r="30" style="fill:var(--acc)"/><circle cx="100" cy="100" r="5" fill="#140608"/></svg>'
+  disc: '<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="#140608" style="stroke:var(--line)" stroke-width="3"/><g fill="none" stroke="#ffffff14" stroke-width="2"><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="58"/><circle cx="100" cy="100" r="46"/></g><path d="M100 18a82 82 0 0 1 71 41" stroke="#ffffff30" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="100" cy="100" r="30" style="fill:var(--acc)"/><circle cx="100" cy="100" r="5" fill="#140608"/></svg>'
 };
 
 /* ---------------- storage ---------------- */
@@ -451,7 +451,7 @@ function saveState() {
 function updateNow() {
   const t = S.byId.get(curId());
   $('mini').hidden = !t;
-  if (!t) { $('full').classList.remove('open'); setSession(null); return; }
+  if (!t) { setFull(false); setSession(null); return; }
   $('miniArt').innerHTML = artHtml(t); $('fullArt').innerHTML = coverUrl(t) ? `<img src="${coverUrl(t)}" alt="">` : I.disc;
   $('miniTitle').textContent = $('fullTitle').textContent = t.title;
   $('miniArtist').textContent = $('fullArtist').textContent = t.artist || '未知歌手';
@@ -553,14 +553,15 @@ audio.addEventListener('error', () => {
 });
 
 /* ---------------- controls ---------------- */
+function setFull(open) { const f = $('full'); f.classList.toggle('open', open); f.inert = !open; }
 $('importBtn').onclick = () => $('file').click();
 $('themeBtn').onclick = themeSheet;
 $('file').onchange = e => { const f = e.target.files; if (f?.length) importFiles(f).finally(() => { e.target.value = ''; }); };
 $('tabSongs').onclick = () => { S.tab = 'songs'; render(); showStorage(); };
 $('tabLists').onclick = () => { S.tab = 'lists'; S.editList = false; render(); };
-$('miniOpen').onclick = () => { $('full').classList.add('open'); };
+$('miniOpen').onclick = () => { setFull(true); };
 $('fullClose').innerHTML = I.down; $('fullMore').innerHTML = I.more;
-$('fullClose').onclick = () => $('full').classList.remove('open');
+$('fullClose').onclick = () => setFull(false);
 $('fullMore').onclick = () => { if (curId()) trackSheet(curId()); };
 $('miniPlay').onclick = $('play').onclick = togglePlay;
 $('miniNext').innerHTML = $('next').innerHTML = I.next; $('prev').innerHTML = I.prev; $('shuf').innerHTML = I.shuf;
@@ -584,14 +585,14 @@ seek.addEventListener('change', () => {
 {
   let y0 = null;
   $('full').addEventListener('touchstart', e => { y0 = e.target.closest('input,button') ? null : e.touches[0].clientY; }, { passive: true });
-  $('full').addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 90 && $('full').scrollTop <= 0) $('full').classList.remove('open'); y0 = null; });
+  $('full').addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 90 && $('full').scrollTop <= 0) setFull(false); y0 = null; });
 }
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,select,textarea') || sheet.open) return;
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'ArrowRight' && e.shiftKey) step(1);
   else if (e.key === 'ArrowLeft' && e.shiftKey) step(-1);
-  else if (e.key === 'Escape') $('full').classList.remove('open');
+  else if (e.key === 'Escape') setFull(false);
 });
 
 $('view').addEventListener('input', e => {

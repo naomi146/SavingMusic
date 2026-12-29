@@ -49,7 +49,7 @@ select{min-height:44px;border-radius:12px;border:0;background:var(--panel);color
 .icon svg{width:22px;height:22px}
 .count{font-size:14px;color:var(--mute);margin:4px 0 6px}
 .empty{text-align:center;padding:24px 8px 8px}
-.empty svg{width:min(240px,60vw);height:auto;margin:0 auto 18px}
+.empty>svg{width:min(240px,60vw);height:auto;margin:0 auto 18px}
 .empty h2{font-size:24px;margin:0 0 6px}
 .empty p{color:var(--mute);margin:0 auto 18px;max-width:30em}
 .steps{text-align:left;max-width:26em;margin:0 auto 20px;padding-left:1.4em;color:var(--mute)}
@@ -157,7 +157,7 @@ dialog.closing::backdrop{animation:fout .22s ease forwards}
   </div>
 </div>
 
-<section class="full" id="full" aria-label="正在播放">
+<section class="full" id="full" aria-label="正在播放" inert>
   <div class="in">
     <div class="top">
       <button class="icon" id="fullClose" aria-label="收起"></button>
