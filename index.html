@@ -103,19 +103,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .note{font-size:13px;color:#ffffffa0;text-align:center;min-height:1.6em}
 
 /* sheets */
-dialog{border:0;padding:0;background:transparent;color:var(--ink);position:fixed;inset:0 0 auto 0;width:100%;height:100%;max-width:none;max-height:none;margin:0;overflow:hidden}
-dialog[open]{display:flex;flex-direction:column;justify-content:flex-end}
-dialog::backdrop{background:#0008}
-.sheet{--drag:translateY(0);width:100%;max-width:560px;max-height:85%;margin:0 auto;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-radius:18px 18px 0 0;padding:8px 16px calc(28px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px #0003}
+.sheetwrap{position:fixed;inset:0;z-index:30}
+.backdrop{position:absolute;inset:0;background:#0008;opacity:0;transition:opacity .3s ease}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-width:560px;max-height:85%;margin:0 auto;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--ink);border-radius:18px 18px 0 0;padding:8px 16px calc(28px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px #0003;transform:translateY(100%);transition:transform .34s cubic-bezier(.32,.72,0,1);will-change:transform}
+.sheetwrap.show .backdrop{opacity:1}
+.sheetwrap.show .sheet{transform:translateY(0)}
+.sheetwrap.closing .sheet{transition:transform .22s cubic-bezier(.4,0,1,1)}
+.sheetwrap.closing .backdrop{transition-duration:.22s}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 12px}
-@keyframes up{from{transform:translateY(100%)}to{transform:none}}
-@keyframes down{from{transform:var(--drag)}to{transform:translateY(100%)}}
-@keyframes fin{from{opacity:0}}
-@keyframes fout{to{opacity:0}}
-dialog[open] .sheet{animation:up .34s cubic-bezier(.32,.72,0,1)}
-dialog[open]::backdrop{animation:fin .32s ease}
-dialog.closing .sheet{animation:down .22s cubic-bezier(.4,0,1,1) forwards}
-dialog.closing::backdrop{animation:fout .22s ease forwards}
 .row .icon:active,.opt:active{background:var(--panel)}
 .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:18px}
 .swatch{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:14px;font-size:14px;color:var(--mute)}
@@ -133,7 +128,7 @@ dialog.closing::backdrop{animation:fout .22s ease forwards}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 [hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){.full{transition:none}dialog .sheet,dialog::backdrop{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.full,.sheet,.backdrop{transition:none!important}}
 </style>
 </head>
 <body>
@@ -185,7 +180,7 @@ dialog.closing::backdrop{animation:fout .22s ease forwards}
   </div>
 </section>
 
-<dialog id="sheet"><div class="sheet" id="sheetBody"></div></dialog>
+<div class="sheetwrap" id="sheet" hidden><div class="backdrop" id="sheetBack"></div><div class="sheet" id="sheetBody" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="auto" playsinline></audio>
 

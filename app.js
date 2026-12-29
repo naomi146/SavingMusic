@@ -288,52 +288,51 @@ window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',
 /* ---------------- sheets ---------------- */
 const sheet = $('sheet'), sheetBody = $('sheetBody');
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// A plain fixed layer (not <dialog>): on iPhone a <dialog> sat too high while it animated, then jumped down.
 let closeT = null;
 function openSheet(html) {
   if (closeT) finishClose();
   sheetBody.innerHTML = '<div class="grab"></div>' + html;
   sheetBody.scrollTop = 0;
-  fitSheet();
-  if (!sheet.open) { try { sheet.showModal(); } catch (e) { sheet.setAttribute('open', ''); } }
+  if (sheet.hidden) {
+    sheet.hidden = false;
+    document.body.style.overflow = 'hidden';
+    void sheetBody.offsetHeight; // start from below the screen
+    requestAnimationFrame(() => sheet.classList.add('show'));
+  }
 }
-// Size the sheet's layer to the part of the screen that is really visible, so the menu sits on its bottom edge.
-function fitSheet() {
-  const vv = window.visualViewport;
-  sheet.style.height = (vv ? vv.height : window.innerHeight) + 'px';
-  sheet.style.top = (vv ? vv.offsetTop : 0) + 'px';
-}
-window.visualViewport?.addEventListener('resize', () => { if (sheet.open) fitSheet(); });
-window.visualViewport?.addEventListener('scroll', () => { if (sheet.open) fitSheet(); });
-window.addEventListener('resize', () => { if (sheet.open) fitSheet(); });
 function finishClose() {
   clearTimeout(closeT); closeT = null;
-  sheet.classList.remove('closing');
-  sheetBody.style.removeProperty('--drag'); sheetBody.style.transform = ''; sheetBody.style.transition = '';
-  try { sheet.close(); } catch (e) { sheet.removeAttribute('open'); sheet.dispatchEvent(new Event('close')); }
+  sheet.classList.remove('closing', 'show');
+  sheetBody.style.transform = ''; sheetBody.style.transition = '';
+  sheet.hidden = true;
+  document.body.style.overflow = '';
+  if (S.pickerOpen) { S.pickerOpen = false; render(); }
 }
 function closeSheet() {
-  if (!sheet.open || closeT) return;
+  if (sheet.hidden || closeT) return;
   if (reduced()) { finishClose(); return; }
-  sheet.classList.add('closing'); // slide down, then close
-  closeT = setTimeout(finishClose, 220);
+  sheet.classList.add('closing'); // slide down, then hide
+  sheet.classList.remove('show');
+  closeT = setTimeout(finishClose, 240);
 }
-sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
-sheet.addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
-{ // drag the sheet down to close it
+$('sheetBack').addEventListener('click', closeSheet);
+{ // drag the menu down to close it
   let y0 = null, dy = 0;
   sheetBody.addEventListener('touchstart', e => {
     if (closeT || sheetBody.scrollTop > 0 || e.target.closest('[data-scroll],input')) { y0 = null; return; }
-    y0 = e.touches[0].clientY; dy = 0; sheetBody.style.transition = 'none';
+    y0 = e.touches[0].clientY; dy = 0;
   }, { passive: true });
   sheetBody.addEventListener('touchmove', e => {
     if (y0 == null) return;
     dy = Math.max(0, e.touches[0].clientY - y0);
-    sheetBody.style.transform = dy ? `translateY(${dy}px)` : '';
+    if (dy) { sheetBody.style.transition = 'none'; sheetBody.style.transform = `translateY(${dy}px)`; }
   }, { passive: true });
   sheetBody.addEventListener('touchend', () => {
     if (y0 == null) return; y0 = null;
-    if (dy > 80) { sheetBody.style.setProperty('--drag', `translateY(${dy}px)`); sheetBody.style.transform = ''; closeSheet(); }
-    else if (dy) { sheetBody.style.transition = 'transform .2s ease'; sheetBody.style.transform = ''; }
+    sheetBody.style.transition = '';
+    sheetBody.style.transform = '';
+    if (dy > 80) closeSheet();
   });
 }
 function trackSheet(id) {
@@ -588,7 +587,8 @@ seek.addEventListener('change', () => {
   $('full').addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 90 && $('full').scrollTop <= 0) setFull(false); y0 = null; });
 }
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input,select,textarea') || sheet.open) return;
+  if (e.key === 'Escape' && !sheet.hidden) { closeSheet(); return; }
+  if (e.target.closest('input,select,textarea') || !sheet.hidden) return;
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'ArrowRight' && e.shiftKey) step(1);
   else if (e.key === 'ArrowLeft' && e.shiftKey) step(-1);
@@ -724,7 +724,6 @@ document.addEventListener('click', async e => {
     }
   }
 });
-sheet.addEventListener('close', () => { if (S.pickerOpen) { S.pickerOpen = false; render(); } });
 
 /* ---------------- start ---------------- */
 async function start(saved) {
