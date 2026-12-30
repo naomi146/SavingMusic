@@ -32,6 +32,7 @@ header{display:flex;align-items:center;gap:12px;padding:20px 0 10px}
 h1{margin:0;font-size:34px;line-height:1.05;font-weight:800;flex:1}
 .pill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:22px;background:var(--acc);color:var(--onacc);font-weight:600}
 .pill.soft{background:var(--panel);color:var(--ink)}
+a.pill{text-decoration:none}
 .pill svg{width:20px;height:20px}
 .tabs{display:flex;gap:6px;padding:4px;background:var(--panel);border-radius:14px;margin:6px 0 14px}
 .tabs button{flex:1;min-height:40px;border-radius:10px;font-weight:600;color:var(--mute)}
@@ -154,9 +155,10 @@ body.selecting .mini{display:none}
 <div class="wrap">
   <header>
     <h1>我的音樂</h1>
-    <button class="icon" id="themeBtn" aria-label="主題顏色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.2" fill="currentColor"/><circle cx="15" cy="7.6" r="1.2" fill="currentColor"/></svg></button>
+    <button class="icon" id="themeBtn" aria-label="設定：備份和主題顏色"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.2" fill="currentColor"/><circle cx="15" cy="7.6" r="1.2" fill="currentColor"/></svg></button>
     <button class="pill" id="importBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>匯入音樂</button>
     <input type="file" id="imgFile" accept="image/*" hidden>
+    <input type="file" id="backupFile" accept=".json,application/json" hidden>
     <input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.aif,.aiff,.caf,.alac" multiple hidden>
   </header>
   <div class="tabs" role="tablist">

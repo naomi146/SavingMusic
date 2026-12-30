@@ -20,6 +20,8 @@ const I = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7M17 14v7M13.5 17.5h7"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 11h16M4 16h9M16 15l4 2.5-4 2.5z"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
+  restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9M7 14l5-5 5 5M5 3h14"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
@@ -34,12 +36,14 @@ const I = {
 const DB = (() => {
   let dbp;
   const open = () => dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open('my-music', 1);
+    const r = indexedDB.open('my-music', 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('tracks', { keyPath: 'id' });
-      d.createObjectStore('audio');
-      d.createObjectStore('playlists', { keyPath: 'id' });
+      const d = r.result, has = n => d.objectStoreNames.contains(n);
+      if (!has('tracks')) d.createObjectStore('tracks', { keyPath: 'id' });
+      if (!has('audio')) d.createObjectStore('audio');
+      if (!has('playlists')) d.createObjectStore('playlists', { keyPath: 'id' });
+      // Song details from a backup, waiting for the matching music file to be imported again.
+      if (!has('pending')) d.createObjectStore('pending', { keyPath: 'key' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -130,7 +134,7 @@ async function importFiles(files) {
   files = [...files].filter(f => f.type.startsWith('audio/') || AUDIO_EXT.test(f.name) || f.type === 'video/mp4');
   if (!files.length) { toast('沒有找到音樂檔，請選 MP3、M4A、AAC、WAV 或 FLAC。'); return; }
   try { await navigator.storage?.persist?.(); } catch (e) { /* not offered */ }
-  let done = 0, skipped = 0, failed = 0; const added = [];
+  let done = 0, skipped = 0, failed = 0, relinked = 0; const added = [];
   for (const f of files) {
     toast(`匯入中 ${done + skipped + failed + 1}/${files.length}…`, 0);
     if (S.tracks.some(t => t.file === f.name && t.size === f.size)) { skipped++; continue; }
@@ -143,6 +147,7 @@ async function importFiles(files) {
         duration: tags.duration || 0, added: Date.now(), cover: null, tint: null
       };
       if (tags.cover) { const c = await shrinkCover(tags.cover); t.cover = c.blob; t.tint = c.tint; }
+      if (await applyPending(t)) relinked++;
       await storeAudio(t.id, f);
       await DB.put('tracks', t);
       S.tracks.push(t); S.byId.set(t.id, t); added.push(t); done++;
@@ -150,6 +155,7 @@ async function importFiles(files) {
   }
   render();
   const parts = [`已加入 ${done} 首`];
+  if (relinked) parts.push(`${relinked} 首套用了備份裡的名稱、封面和播放清單`);
   if (skipped) parts.push(`${skipped} 首已經在資料庫裡`);
   if (failed) parts.push(`${failed} 首沒辦法存（手機空間可能不夠）`);
   toast(parts.join('，'), 4000);
@@ -282,7 +288,7 @@ async function showStorage() {
     const mine = S.tracks.reduce((n, t) => n + (t.size || 0) + (t.cover?.size || 0), 0);
     const used = Math.max(usage || 0, mine);
     const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
-    el.textContent = `${S.tracks.length} 首歌存在這支手機的瀏覽器裡，大約用了 ${mb(used)}${quota ? `，最多可以放大約 ${mb(quota)}` : ''}。${persisted ? '' : 'iPhone 可能會清掉很久沒打開的網頁資料，原始檔請留在「檔案」app 備份。'}`;
+    el.textContent = `${S.tracks.length} 首歌存在這支手機的瀏覽器裡，大約用了 ${mb(used)}${quota ? `，最多可以放大約 ${mb(quota)}` : ''}。${persisted ? '' : 'iPhone 可能會清掉很久沒打開的網頁資料。'}原始音樂檔請留在「檔案」，也記得用右上角的調色盤按鈕「備份歌單到檔案」。`;
   } catch (e) { /* ignore */ }
 }
 
@@ -314,11 +320,92 @@ function applyTheme() {
   if (curId()) updateNow();
 }
 function themeSheet() {
-  openSheet(`<h3>主題顏色</h3><div class="sw">${THEMES.map(t => `<button class="swatch" data-tk="${t.k}" aria-pressed="${t.k === theme().k}" style="--c:${S.dark ? t.d : t.l}"><span></span>${t.n}</button>`).join('')}</div>
+  openSheet(`<h3>備份</h3><p>歌曲和播放清單存在這個 app 裡。存一份備份到「檔案」，刪掉 app 或 iPhone 清掉資料後就能還原。</p>
+    <button class="opt" data-act="backup">${I.save}備份歌單到「檔案」</button>
+    <button class="opt" data-act="restore">${I.restore}從備份還原</button>
+    <h3 style="margin-top:18px">主題顏色</h3><div class="sw">${THEMES.map(t => `<button class="swatch" data-tk="${t.k}" aria-pressed="${t.k === theme().k}" style="--c:${S.dark ? t.d : t.l}"><span></span>${t.n}</button>`).join('')}</div>
     <h3>外觀</h3><div class="tabs">${MODES.map(([k, n]) => `<button data-mode="${k}" aria-selected="${S.mode === k}">${n}</button>`).join('')}</div>`);
 }
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+/* ---------------- backup and restore ---------------- */
+// The backup holds names, covers, playlists and settings, not the music itself:
+// the original files stay in the Files app and are matched again by file name and size.
+const keyOf = t => t.file + '|' + t.size;
+const toDataUrl = b => new Promise(res => { if (!b) return res(null); const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(b); });
+const fromDataUrl = u => { try { const [h, d] = u.split(','); const bin = atob(d); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: h.slice(5).split(';')[0] || 'image/jpeg' }); } catch (e) { return null; } };
+async function makeBackup() {
+  const pending = await DB.all('pending').catch(() => []);
+  const tracks = [];
+  for (const t of S.tracks) tracks.push({ key: keyOf(t), file: t.file, size: t.size, title: t.title, artist: t.artist, album: t.album, added: t.added, tint: t.tint, cover: await toDataUrl(t.cover) });
+  for (const p of pending) if (!tracks.some(x => x.key === p.key)) tracks.push(p);
+  const playlists = [];
+  for (const p of S.lists) playlists.push({ name: p.name, created: p.created, cover: await toDataUrl(p.cover), keys: p.ids.map(id => S.byId.get(id)).filter(Boolean).map(keyOf).concat(p.pendingKeys || []) });
+  const json = JSON.stringify({ app: 'my-music', version: 1, saved: new Date().toISOString(), theme: S.theme, mode: S.mode, tracks, playlists });
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return new File([json], `我的音樂備份-${stamp}.json`, { type: 'application/json' });
+}
+async function applyPending(t) {
+  const p = await DB.get('pending', keyOf(t)).catch(() => null);
+  if (!p) return false;
+  t.title = p.title || t.title; t.artist = p.artist ?? t.artist; t.album = p.album ?? t.album;
+  if (p.added) t.added = p.added;
+  if (p.cover) { const b = fromDataUrl(p.cover); if (b) { t.cover = b; t.tint = p.tint || null; } }
+  for (const pl of S.lists) {
+    const i = (pl.pendingKeys || []).indexOf(p.key);
+    if (i >= 0) { pl.pendingKeys.splice(i, 1); if (!pl.ids.includes(t.id)) pl.ids.push(t.id); await saveList(pl); }
+  }
+  await DB.del('pending', p.key);
+  return true;
+}
+async function restoreBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { data = null; }
+  if (!data || data.app !== 'my-music' || !Array.isArray(data.tracks)) { toast('這不是「我的音樂」的備份檔。', 4000); return; }
+  const byKey = new Map(S.tracks.map(t => [keyOf(t), t]));
+  let matched = 0, waiting = 0;
+  for (const b of data.tracks) {
+    if (!b || typeof b.key !== 'string') continue;
+    const t = byKey.get(b.key);
+    if (t) {
+      t.title = String(b.title || t.title); t.artist = String(b.artist ?? t.artist); t.album = String(b.album ?? t.album);
+      if (b.cover) { const blob = fromDataUrl(b.cover); if (blob) { t.cover = blob; t.tint = Array.isArray(b.tint) ? b.tint : null; dropCover(t.id); } }
+      await DB.put('tracks', t); matched++;
+    } else {
+      await DB.put('pending', { key: b.key, file: String(b.file || ''), size: +b.size || 0, title: String(b.title || ''), artist: String(b.artist || ''), album: String(b.album || ''), added: +b.added || 0, tint: Array.isArray(b.tint) ? b.tint : null, cover: typeof b.cover === 'string' && b.cover.startsWith('data:image/') ? b.cover : null });
+      waiting++;
+    }
+  }
+  let lists = 0;
+  for (const bp of data.playlists || []) {
+    if (!bp || typeof bp.name !== 'string') continue;
+    let p = S.lists.find(x => x.name === bp.name);
+    if (!p) { p = { id: uid(), name: bp.name, ids: [], created: +bp.created || Date.now() }; S.lists.push(p); }
+    p.pendingKeys = p.pendingKeys || [];
+    for (const k of bp.keys || []) {
+      const t = byKey.get(k);
+      if (t) { if (!p.ids.includes(t.id)) p.ids.push(t.id); }
+      else if (!p.pendingKeys.includes(k)) p.pendingKeys.push(k);
+    }
+    if (bp.cover && !p.cover) p.cover = fromDataUrl(bp.cover);
+    await saveList(p); lists++;
+  }
+  if (THEMES.some(x => x.k === data.theme)) { S.theme = data.theme; LS.set('theme', S.theme); }
+  if (MODES.some(([k]) => k === data.mode)) { S.mode = data.mode; LS.set('mode', S.mode); }
+  applyTheme(); render();
+  openSheet(`<h3>還原好了</h3><p>${matched} 首歌套用了備份裡的名稱和封面，還原了 ${lists} 個播放清單。${waiting ? `還有 ${waiting} 首歌要從「檔案」再匯入一次，匯入後會自動套用名稱、封面，放回原本的播放清單。` : ''}</p>
+    <div class="btns">${waiting ? `<button class="pill soft" data-act="close">稍後</button><button class="pill" data-act="import">${I.plus}匯入音樂</button>` : '<button class="pill" data-act="close">好</button>'}</div>`);
+}
+let backupFile = null;
+async function backupSheet() {
+  openSheet(`<h3>正在準備備份…</h3>`);
+  try { backupFile = await makeBackup(); } catch (e) { openSheet(`<h3>備份沒有成功</h3><p>請再試一次。</p>`); return; }
+  const url = URL.createObjectURL(backupFile);
+  const canShare = !!navigator.canShare?.({ files: [backupFile] });
+  openSheet(`<h3>備份準備好了</h3><p>${S.tracks.length} 首歌、${S.lists.length} 個播放清單。${canShare ? '按「存到檔案」後選「儲存到檔案」，' : '按「下載備份檔」，'}放在你的音樂旁邊最好找。</p>
+    <div class="btns">${canShare ? `<button class="pill" data-act="shareBackup">${I.save}存到檔案</button>` : ''}<a class="pill${canShare ? ' soft' : ''}" href="${url}" download="${esc(backupFile.name)}">下載備份檔</a></div>`);
+}
 
 /* ---------------- sheets ---------------- */
 const sheet = $('sheet'), sheetBody = $('sheetBody');
@@ -606,6 +693,7 @@ $('imgFile').onchange = async e => {
   closeSheet(); render(); showStorage(); toast('封面換好了。');
 };
 $('themeBtn').onclick = themeSheet;
+$('backupFile').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { closeSheet(); await restoreBackup(f); } };
 $('file').onchange = e => { const f = e.target.files; if (f?.length) importFiles(f).finally(() => { e.target.value = ''; }); };
 $('tabSongs').onclick = () => { S.tab = 'songs'; render(); showStorage(); };
 $('tabLists').onclick = () => { S.tab = 'lists'; S.editList = false; S.sel = null; render(); };
@@ -720,6 +808,13 @@ document.addEventListener('click', async e => {
     case 'shuffleall': startQueue(S.view, null, S.tab === 'songs' ? '所有歌曲' : S.lists.find(p => p.id === S.listId)?.name, true); break;
     case 'lists': goBack(); break;
     case 'select': S.sel = new Set(); render(); break;
+    case 'backup': backupSheet(); break;
+    case 'shareBackup':
+      if (backupFile) navigator.share({ files: [backupFile], title: backupFile.name })
+        .then(() => { closeSheet(); toast('備份存好了。'); LS.set('backedUp', Date.now()); })
+        .catch(e => { if (e.name !== 'AbortError') toast('沒辦法打開分享，請改按「下載備份檔」。', 4000); });
+      break;
+    case 'restore': $('backupFile').click(); break;
     case 'seldone': S.sel = null; render(); break;
     case 'selall': {
       const all = S.view.every(id => S.sel.has(id));
@@ -855,6 +950,7 @@ async function start(saved) {
   }
   render(); showStorage();
   updateNow();
+  if (S.tracks.length) navigator.storage?.persist?.().then(showStorage).catch(() => {});
   if (curId()) { $('cur').textContent = fmt(LS.get('pos', 0)); const t = S.byId.get(curId()); if (t?.duration) { const pct = LS.get('pos', 0) / t.duration * 100; $('seek').value = pct * 10; $('seek').style.setProperty('--p', pct + '%'); $('miniBar').style.width = pct + '%'; } }
 }
 applyTheme();
